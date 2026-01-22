@@ -12,13 +12,13 @@ public static class OrderStore
 
 public interface IOrderService
 {
-    void ProcessOrder(int orderId);
+    Task ProcessOrder(int orderId);
 }
 
 // Interface for order repository
 public interface IOrderRepository
 {
-    string GetOrder(int orderId);
+    Task<string> GetOrder(int orderId);
 }
 
 public interface ILogger
@@ -28,7 +28,8 @@ public interface ILogger
 }
 
 public class ConsoleLogger : ILogger
-{     public void LogInfo(string message)
+{     
+    public void LogInfo(string message)
     {
         Console.WriteLine($"{DateTime.UtcNow} Info: {message}");
     }
@@ -49,16 +50,15 @@ public class OrderService : IOrderService
         _orderRepository = orderRepository;
     }
 
-    public void ProcessOrder(int orderId)
+    public async Task ProcessOrder(int orderId)
     {
         _logger.LogInfo($"Processing order with Id: {orderId}");
 
-        var orderDescription = _orderRepository.GetOrder(orderId);
+        var orderDescription = await _orderRepository.GetOrder(orderId);
         if (orderDescription != null)
         {
             _logger.LogInfo($"Order description: {orderDescription}");
         }
-    }
     }
 }
 
@@ -71,8 +71,10 @@ public class OrderRepository : IOrderRepository
         _logger = logger;
     }
 
-    public string GetOrder(int orderId)
+    public async Task<string> GetOrder(int orderId)
     {
+        await Task.Delay(300);
+
         if (orderId <= 0)
         {
             _logger.LogError("Order Id must be greater than zero.");
@@ -91,6 +93,41 @@ public class OrderRepository : IOrderRepository
     }
 }
 
+public class ServiceContainer
+{
+    private readonly Dictionary<Type, object> _services = new();
+
+    public void Register<T>(T instance)
+    {
+        _services[typeof(T)] = instance!;
+    }
+
+    public T Resolve<T>()
+    {
+        return (T)_services[typeof(T)];
+    }
+
+    public static (IOrderService, ILogger) CreateServices()
+    {
+        var container = new ServiceContainer();
+
+        container.Register<ILogger>(new ConsoleLogger());
+        container.Register<IOrderRepository>(
+            new OrderRepository(container.Resolve<ILogger>())
+        );
+        container.Register<IOrderService>(
+            new OrderService(
+                container.Resolve<ILogger>(),
+                container.Resolve<IOrderRepository>())
+        );
+
+        return (
+            container.Resolve<IOrderService>(),
+            container.Resolve<ILogger>()
+        );
+    }
+}
+
 // Sample Order class
 public class Order
 {
@@ -100,19 +137,30 @@ public class Order
 
 class Program
 {
-    static void Main(string[] args)
+    static async Task Main(string[] args)
     {
         // TODO: Initialize DI container, services, and repository
+        var (orderService, logger) = ServiceContainer.CreateServices();
+
         // TODO: Demonstrate multi-threaded order processing
         Console.WriteLine("Order Processing System");
 
         // Example: Simulate multiple threads processing orders
         Task[] tasks = new Task[3];
-        tasks[0] = Task.Run(() => { /* Call ProcessOrder(1) */ });
-        tasks[1] = Task.Run(() => { /* Call ProcessOrder(2) */ });
-        tasks[2] = Task.Run(() => { /* Call ProcessOrder(-1) */ });
-        Task.WaitAll(tasks);
+        tasks[0] = Task.Run(async () => { await orderService.ProcessOrder(1); });
+        tasks[1] = Task.Run(async () => { await orderService.ProcessOrder(2); });
+        tasks[2] = Task.Run(async () => { await orderService.ProcessOrder(-1); });
 
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (Exception ex)
+        {
+            logger.LogError(ex.Message);
+        }
+
+        logger.LogInfo("All orders processed.");
         Console.WriteLine("Processing complete.");
     }
 }

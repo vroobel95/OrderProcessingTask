@@ -12,13 +12,17 @@ public static class OrderStore
 
 public interface IOrderService
 {
-    Task ProcessOrder(int orderId);
+    void ProcessOrder(int orderId);
+
+    void CreateOrder(Order order);
 }
 
 // Interface for order repository
 public interface IOrderRepository
 {
-    Task<string> GetOrder(int orderId);
+    string GetOrder(int orderId);
+
+    void AddOrder(Order order);
 }
 
 public interface ILogger
@@ -50,14 +54,47 @@ public class OrderService : IOrderService
         _orderRepository = orderRepository;
     }
 
-    public async Task ProcessOrder(int orderId)
+    public void CreateOrder(Order order)
+    {
+        _logger.LogInfo($"Creating order with Id: {order.Id}");
+
+        try
+        {
+            _orderRepository.AddOrder(order);
+        }
+        catch (ArgumentException ex)
+        {
+            _logger.LogError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError($"Unexpected error processing order {order.Id}: {ex.Message}");
+        }
+    }
+
+    public void ProcessOrder(int orderId)
     {
         _logger.LogInfo($"Processing order with Id: {orderId}");
 
-        var orderDescription = await _orderRepository.GetOrder(orderId);
-        if (orderDescription != null)
+        try
         {
-            _logger.LogInfo($"Order description: {orderDescription}");
+            var orderDescription = _orderRepository.GetOrder(orderId);
+            if (orderDescription != null)
+            {
+                _logger.LogInfo($"Order description: {orderDescription}");
+            }
+        }
+        catch (ArgumentException ex)
+        {
+            _logger.LogError(ex.Message);
+        }
+        catch (KeyNotFoundException ex)
+        {
+            _logger.LogError(ex.Message);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError($"Unexpected error processing order {orderId}: {ex.Message}");
         }
     }
 }
@@ -71,13 +108,21 @@ public class OrderRepository : IOrderRepository
         _logger = logger;
     }
 
-    public async Task<string> GetOrder(int orderId)
+    public void AddOrder(Order order)
     {
-        await Task.Delay(300);
+        if (OrderStore.Orders.FirstOrDefault(o => o.Value.Id == order.Id).Value != null)
+        {
+            throw new ArgumentException($"Order with ID {order.Id} already exists.", nameof(order.Id));
+        }
 
+        OrderStore.Orders.TryAdd(OrderStore.Orders.Count + 1, order);
+        _logger.LogInfo($"Order with ID {order.Id} was added.");
+    }
+
+    public string GetOrder(int orderId)
+    {
         if (orderId <= 0)
         {
-            _logger.LogError("Order Id must be greater than zero.");
             throw new ArgumentException("Order Id must be greater than zero.", nameof(orderId));
         }
 
@@ -88,7 +133,6 @@ public class OrderRepository : IOrderRepository
             return order.Description;
         }
 
-        _logger.LogError($"Order with ID {orderId} was not found.");
         throw new KeyNotFoundException($"Order with ID {orderId} was not found.");
     }
 }
@@ -137,7 +181,7 @@ public class Order
 
 class Program
 {
-    static async Task Main(string[] args)
+    static void Main(string[] args)
     {
         // TODO: Initialize DI container, services, and repository
         var (orderService, logger) = ServiceContainer.CreateServices();
@@ -146,19 +190,14 @@ class Program
         Console.WriteLine("Order Processing System");
 
         // Example: Simulate multiple threads processing orders
-        Task[] tasks = new Task[3];
-        tasks[0] = Task.Run(async () => { await orderService.ProcessOrder(1); });
-        tasks[1] = Task.Run(async () => { await orderService.ProcessOrder(2); });
-        tasks[2] = Task.Run(async () => { await orderService.ProcessOrder(-1); });
+        Task[] tasks = new Task[5];
+        tasks[0] = Task.Run(async () => { orderService.ProcessOrder(1); });
+        tasks[1] = Task.Run(async () => { orderService.ProcessOrder(2); });
+        tasks[2] = Task.Run(async () => { orderService.ProcessOrder(-1); });
+        tasks[3] = Task.Run(async () => { orderService.CreateOrder(new Order { Id = 3, Description = "Tablet" }); });
+        tasks[4] = Task.Run(async () => { orderService.ProcessOrder(3); });
 
-        try
-        {
-            await Task.WhenAll(tasks);
-        }
-        catch (Exception ex)
-        {
-            logger.LogError(ex.Message);
-        }
+        Task.WhenAll(tasks);
 
         logger.LogInfo("All orders processed.");
         Console.WriteLine("Processing complete.");

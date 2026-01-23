@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="OrderProcessingTask.csproj" />
-  <Project Path="OrderProcessingTask.Tests/OrderProcessingTask.Tests.csproj" Id="937a5a98-e0a7-49d3-82a6-f517c45f0678" />
+  <Project Path="OrderProcessingTask.Tests/OrderProcessingTask.Tests.csproj" Id="a92e410f-659d-4c7e-b159-11dc4fc93657" />
+  <Project Path="OrderProcessingTask/OrderProcessingTask.csproj" />
 </Solution>

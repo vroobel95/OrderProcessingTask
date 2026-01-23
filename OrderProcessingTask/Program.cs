@@ -25,6 +25,11 @@ public interface IOrderRepository
     void AddOrder(Order order);
 }
 
+public interface IOrderValidator
+{   
+    bool IsValid(int orderId);
+}
+
 public interface ILogger
 {
     void LogInfo(string message);
@@ -47,11 +52,13 @@ public class OrderService : IOrderService
 {
     private readonly ILogger _logger;
     private readonly IOrderRepository _orderRepository;
+    private readonly IOrderValidator _orderValidator;
 
-    public OrderService(ILogger logger, IOrderRepository orderRepository)
+    public OrderService(ILogger logger, IOrderRepository orderRepository, IOrderValidator orderValidator)
     {
         _logger = logger;
         _orderRepository = orderRepository;
+        _orderValidator = orderValidator;
     }
 
     public void CreateOrder(Order order)
@@ -75,6 +82,12 @@ public class OrderService : IOrderService
     public void ProcessOrder(int orderId)
     {
         _logger.LogInfo($"Processing order with Id: {orderId}");
+
+        if (!_orderValidator.IsValid(orderId))
+        {
+            _logger.LogError($"Invalid order Id: {orderId}");
+            return;
+        }
 
         try
         {
@@ -121,11 +134,6 @@ public class OrderRepository : IOrderRepository
 
     public string GetOrder(int orderId)
     {
-        if (orderId <= 0)
-        {
-            throw new ArgumentException("Order Id must be greater than zero.", nameof(orderId));
-        }
-
         _logger.LogInfo($"Getting order with Id: {orderId}");
 
         if (OrderStore.Orders.TryGetValue(orderId, out var order))
@@ -134,6 +142,14 @@ public class OrderRepository : IOrderRepository
         }
 
         throw new KeyNotFoundException($"Order with ID {orderId} was not found.");
+    }
+}
+
+public class OrderValidator : IOrderValidator
+{
+    public bool IsValid(int orderId)
+    {
+        return orderId > 0;
     }
 }
 
@@ -159,10 +175,13 @@ public class ServiceContainer
         container.Register<IOrderRepository>(
             new OrderRepository(container.Resolve<ILogger>())
         );
+        container.Register<IOrderValidator>(new OrderValidator());
+
         container.Register<IOrderService>(
             new OrderService(
                 container.Resolve<ILogger>(),
-                container.Resolve<IOrderRepository>())
+                container.Resolve<IOrderRepository>(),
+                container.Resolve<IOrderValidator>())
         );
 
         return (

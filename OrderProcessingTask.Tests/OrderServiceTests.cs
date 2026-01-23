@@ -7,16 +7,19 @@ namespace OrderProcessingTask.Tests
     {
         private readonly Mock<ILogger> _loggerMock;
         private readonly Mock<IOrderRepository> _orderRepositoryMock;
+        private readonly Mock<IOrderValidator> _orderValidatorMock;
         private readonly OrderService _orderService;
 
         public OrderServiceTests()
         {
             _loggerMock = new Mock<ILogger>();
             _orderRepositoryMock = new Mock<IOrderRepository>();
+            _orderValidatorMock = new Mock<IOrderValidator>();
 
             _orderService = new OrderService(
                 _loggerMock.Object,
-                _orderRepositoryMock.Object);
+                _orderRepositoryMock.Object,
+                _orderValidatorMock.Object);
         }
 
         [Fact]

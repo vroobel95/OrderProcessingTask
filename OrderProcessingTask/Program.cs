@@ -1,5 +1,5 @@
-﻿// Interface for order service
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
+using Microsoft.Extensions.Configuration;
 
 public static class OrderStore
 {
@@ -10,6 +10,13 @@ public static class OrderStore
     };
 }
 
+public enum LogLevel
+{
+    Info,
+    Error
+}
+
+// Interface for order service
 public interface IOrderService
 {
     void ProcessOrder(int orderId);
@@ -37,11 +44,22 @@ public interface ILogger
 }
 
 public class ConsoleLogger : ILogger
-{     
+{
+    private readonly LogLevel _logLevel;
+
+    public ConsoleLogger(LogLevel logLevel)
+    {
+        _logLevel = logLevel;
+    }
+
     public void LogInfo(string message)
     {
+        if (_logLevel == LogLevel.Error)
+            return;
+
         Console.WriteLine($"{DateTime.UtcNow} Info: {message}");
     }
+
     public void LogError(string message)
     {
         Console.WriteLine($"{DateTime.UtcNow} Error: {message}");
@@ -167,11 +185,11 @@ public class ServiceContainer
         return (T)_services[typeof(T)];
     }
 
-    public static (IOrderService, ILogger) CreateServices()
+    public static (IOrderService, ILogger) CreateServices(LogLevel logLevel)
     {
         var container = new ServiceContainer();
 
-        container.Register<ILogger>(new ConsoleLogger());
+        container.Register<ILogger>(new ConsoleLogger(logLevel));
         container.Register<IOrderRepository>(
             new OrderRepository(container.Resolve<ILogger>())
         );
@@ -203,20 +221,23 @@ class Program
     static void Main(string[] args)
     {
         // TODO: Initialize DI container, services, and repository
-        var (orderService, logger) = ServiceContainer.CreateServices();
+        var configuration = new ConfigurationBuilder().AddJsonFile("appsettings.json").Build();
+        var logLevel = Enum.Parse<LogLevel>(configuration["LogLevel"], ignoreCase: true);
+
+        var (orderService, logger) = ServiceContainer.CreateServices(logLevel);
 
         // TODO: Demonstrate multi-threaded order processing
         Console.WriteLine("Order Processing System");
 
         // Example: Simulate multiple threads processing orders
         Task[] tasks = new Task[5];
-        tasks[0] = Task.Run(async () => { orderService.ProcessOrder(1); });
-        tasks[1] = Task.Run(async () => { orderService.ProcessOrder(2); });
-        tasks[2] = Task.Run(async () => { orderService.ProcessOrder(-1); });
-        tasks[3] = Task.Run(async () => { orderService.CreateOrder(new Order { Id = 3, Description = "Tablet" }); });
-        tasks[4] = Task.Run(async () => { orderService.ProcessOrder(3); });
+        tasks[0] = Task.Run(() => { orderService.ProcessOrder(1); });
+        tasks[1] = Task.Run(() => { orderService.ProcessOrder(2); });
+        tasks[2] = Task.Run(() => { orderService.ProcessOrder(-1); });
+        tasks[3] = Task.Run(() => { orderService.CreateOrder(new Order { Id = 3, Description = "Tablet" }); });
+        tasks[4] = Task.Run(() => { orderService.ProcessOrder(3); });
 
-        Task.WhenAll(tasks);
+        Task.WaitAll(tasks);
 
         logger.LogInfo("All orders processed.");
         Console.WriteLine("Processing complete.");
